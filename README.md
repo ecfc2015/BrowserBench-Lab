@@ -30,6 +30,11 @@ Generated directly by **BrowserBench Lab's built-in 1-click HD PNG Chart Exporte
 
 📄 **[Read the Full 10-Tab Stress Benchmark Report →](docs/MULTITAB_10TAB_BENCHMARK.md)**
 
+### 🔍 Why Single-Tab vs 10-Tab Results Differ (Zero Contradiction — Real Architecture!)
+- **1 Single Tab (Baseline Footprint):** Chromium browsers (**Brave `393 MB`**, **Chrome `456 MB`**, **Edge `472 MB`**) start significantly leaner than installed Firefox (`~636–890 MB` on a fresh profile).
+- **10 Simultaneous Tabs (Scaling Under Load):** Chromium's per-site renderer isolation grows faster per added tab (`~142–155 MB/tab` → `1,748–1,812 MB` total), whereas modern installed Firefox (`153+`/`162`) scales more gently (`~75 MB/tab` → `1,469–1,603 MB`), overtaking Chromium on RAM at 10+ tabs while **Edge** still leads 10-tab load speed (`10.92s`), **Brave** leads Chromium Private RAM (`1,148.6 MB`), and **Chrome** leads Chromium CPU (`7.8%`).
+- Every browser wins a different workload — run both modes on your own hardware to see which fits how *you* actually browse!
+
 ---
 
 ## ✨ Key Features
@@ -53,7 +58,7 @@ Generated directly by **BrowserBench Lab's built-in 1-click HD PNG Chart Exporte
 ## 📥 Download & Quick Start
 
 ### Option 1: Portable Windows x64 ZIP (Zero Admin Required!)
-- Download **`BrowserBenchLab_v1.0.0_Windows_x64.zip`** (+ `SHA256SUMS.txt`) from [**GitHub Releases**](https://github.com/ecfc2015/BrowserBench-Lab/releases/latest) or [**itch.io (Pay What You Want)**](https://hamamstudios.itch.io/browserbench-lab).
+- Download **`BrowserBenchLab_v1.0.1_Windows_x64.zip`** (+ `SHA256SUMS.txt`) from [**GitHub Releases**](https://github.com/ecfc2015/BrowserBench-Lab/releases/latest) or [**itch.io (Pay What You Want)**](https://hamamstudios.itch.io/browserbench-lab).
 - Extract and double-click `BrowserBenchLab\BrowserBenchLab.exe`.
 
 ### Option 2: Run Directly from Python Source

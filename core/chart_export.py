@@ -109,7 +109,7 @@ def export_csv(summary, out_path):
 
 def export_json(summary, winners, records, bench_meta, out_path):
     payload = {
-        "tool": "BrowserBench Lab v1.0.0",
+        "tool": "BrowserBench Lab v1.0.1",
         "timestamp": datetime.datetime.now().isoformat(),
         "os": platform.platform(),
         "meta": bench_meta,
@@ -183,11 +183,15 @@ def build_chart_html(summary, winners, bench_meta, theme="light"):
         if is_stress:
             c_pct_val = s.get("cpu_pct") or 0.0
             c_bar = min(100.0, (c_pct_val / max_right) * 100.0)
-            load_s = round((s.get("stress_load_ms") or 0.0) / 1000.0, 2)
+            load_pill = (
+                f"Total load {round(s['stress_load_ms'] / 1000.0, 2)}s"
+                if s.get("stress_load_ms") is not None
+                else "Native Gecko (settled)"
+            )
             tabs_lbl = f"{int(s['stress_tabs'])} tabs · {int(s.get('processes') or 0)} procs"
             right_rows += f"""
             <div class="group">
-              <div class="g-title"><span>{s['name']} <small>{tabs_lbl}</small></span><span class="pill">Total load {load_s}s</span></div>
+              <div class="g-title"><span>{s['name']} <small>{tabs_lbl}</small></span><span class="pill">{load_pill}</span></div>
               <div class="bar-line">
                 <span class="blbl">CPU %</span>
                 <div class="track"><div class="fill" style="width:{c_bar:.2f}%; background:{color};"></div></div>

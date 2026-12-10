@@ -21,6 +21,18 @@ import time
 from urllib.parse import urlsplit
 
 NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+
+
+def get_powershell_exe():
+    sys_root = os.environ.get("SystemRoot") or os.environ.get("WINDIR") or r"C:\Windows"
+    for candidate in (
+        os.path.join(sys_root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
+        shutil.which("powershell"),
+        shutil.which("pwsh"),
+    ):
+        if candidate and os.path.isfile(candidate):
+            return candidate
+    return "powershell.exe"
 BLOCK_MARKERS = (
     "captcha", "unusual traffic", "access denied", "are you human",
     "verify you are", "security check", "slide to verify", "robot or human",
@@ -102,11 +114,14 @@ def _process_tree_stats(profile_dir, exe_name):
         "$cpu += [long]($p.UserModeTime -as [long]) + [long]($p.KernelModeTime -as [long]) }; "
         "[pscustomobject]@{count=@($items).Count;working=$ws;private=$priv;cpu=$cpu} | ConvertTo-Json -Compress"
     )
-    result = subprocess.run(
-        ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
-        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20,
-        creationflags=NOWIN,
-    )
+    try:
+        result = subprocess.run(
+            [get_powershell_exe(), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20,
+            creationflags=NOWIN,
+        )
+    except Exception:
+        return None
     if result.returncode != 0:
         return None
     try:
@@ -134,10 +149,13 @@ def _kill_profile_tree(profile_dir):
         "$_.CommandLine.IndexOf($needle,[System.StringComparison]::OrdinalIgnoreCase) -ge 0 }); "
         "foreach($r in $roots){ Stop-Process -Id $r.ProcessId -Force -ErrorAction SilentlyContinue }"
     )
-    subprocess.run(
-        ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15, creationflags=NOWIN,
-    )
+    try:
+        subprocess.run(
+            [get_powershell_exe(), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15, creationflags=NOWIN,
+        )
+    except Exception:
+        pass
 
 
 def calc_cpu_pct(before, after, elapsed_s):
@@ -303,8 +321,6 @@ def measure_gecko_native(browser_info, urls, mode="cold"):
             cmd = [exe, "--headless", "--no-remote", "-profile", profile_dir] + valid_urls
             t_start = time.perf_counter()
             p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NOWIN)
-            time.sleep(2.2)
-            b_stats = _process_tree_stats(profile_dir, exe_name)
             time.sleep(settle_s)
             elapsed = max(0.001, time.perf_counter() - t_start)
             a_stats = _process_tree_stats(profile_dir, exe_name)
@@ -314,23 +330,28 @@ def measure_gecko_native(browser_info, urls, mode="cold"):
             except Exception:
                 pass
             _kill_profile_tree(profile_dir)
-            return b_stats, a_stats, elapsed
+            return a_stats, elapsed
 
         if mode == "warm":
-            _launch_and_measure(3.0)
+            _launch_and_measure(3.5)
             time.sleep(0.6)
 
-        settle = 9.0 if len(valid_urls) > 1 else 4.2
-        before, after, elapsed = _launch_and_measure(settle)
+        # Wait long enough for isolated Gecko profile + tabs to finish loading and settle
+        settle = 11.0 if len(valid_urls) > 1 else 6.0
+        after, elapsed = _launch_and_measure(settle)
         if not after:
             return {"error": "Gecko process exited before measurement"}
 
+        # Compute full active process-tree CPU share from launch (t=0 -> elapsed) for honest parity
+        cores = max(1, int(os.cpu_count() or 1))
+        total_cpu_pct = round(min(100.0, 100.0 * int(after.get("cpu_100ns", 0)) / (10000000.0 * elapsed * cores)), 1)
+
         return {
             "tab_count": len(valid_urls),
-            "load": round(elapsed * 1000.0, 1),
+            "load": None,
             "ttfb": None,
             "fcp": None,
-            "cpu_percent": calc_cpu_pct(before, after, settle) if before else None,
+            "cpu_percent": total_cpu_pct,
             "working_mb": round(after["working_bytes"] / 1048576.0, 1),
             "private_mb": round(after["private_bytes"] / 1048576.0, 1),
             "process_count": after["process_count"],

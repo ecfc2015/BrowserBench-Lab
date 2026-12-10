@@ -2,8 +2,10 @@
 """Browser catalog, auto-detection, HTTPS validation, and statistical aggregation for BrowserBench Lab."""
 from __future__ import annotations
 
+import ctypes
 import math
 import os
+import shutil
 import statistics
 import subprocess
 from urllib.parse import urlsplit
@@ -203,14 +205,65 @@ def validate_https_url(value: str) -> bool:
         return False
 
 
+def get_powershell_exe() -> str:
+    sys_root = os.environ.get("SystemRoot") or os.environ.get("WINDIR") or r"C:\Windows"
+    for candidate in (
+        os.path.join(sys_root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
+        shutil.which("powershell"),
+        shutil.which("pwsh"),
+    ):
+        if candidate and os.path.isfile(candidate):
+            return candidate
+    return "powershell.exe"
+
+
+def _win32_file_version(exe_path: str) -> str:
+    """Read FileVersion/ProductVersion directly via Win32 version.dll (zero subprocesses, PATH-independent)."""
+    try:
+        ver_dll = ctypes.windll.version
+        size = ver_dll.GetFileVersionInfoSizeW(exe_path, None)
+        if not size:
+            return ""
+        buf = ctypes.create_string_buffer(size)
+        if not ver_dll.GetFileVersionInfoW(exe_path, 0, size, buf):
+            return ""
+
+        class VS_FIXEDFILEINFO(ctypes.Structure):
+            _fields_ = [
+                ("dwSignature", ctypes.c_uint32),
+                ("dwStrucVersion", ctypes.c_uint32),
+                ("dwFileVersionMS", ctypes.c_uint32),
+                ("dwFileVersionLS", ctypes.c_uint32),
+                ("dwProductVersionMS", ctypes.c_uint32),
+                ("dwProductVersionLS", ctypes.c_uint32),
+            ]
+
+        ptr = ctypes.c_void_p()
+        length = ctypes.c_uint(0)
+        if not ver_dll.VerQueryValueW(buf, "\\", ctypes.byref(ptr), ctypes.byref(length)) or not ptr.value:
+            return ""
+        info = ctypes.cast(ptr, ctypes.POINTER(VS_FIXEDFILEINFO)).contents
+        ms = info.dwProductVersionMS or info.dwFileVersionMS
+        ls = info.dwProductVersionLS or info.dwFileVersionLS
+        parts = (ms >> 16, ms & 0xFFFF, ls >> 16, ls & 0xFFFF)
+        if any(parts):
+            return f"{parts[0]}.{parts[1]}.{parts[2]}.{parts[3]}" if parts[3] else f"{parts[0]}.{parts[1]}.{parts[2]}"
+    except Exception:
+        pass
+    return ""
+
+
 def get_exe_version(exe_path: str) -> str:
     if not exe_path or not os.path.isfile(exe_path):
         return ""
+    ver = _win32_file_version(exe_path)
+    if ver:
+        return ver
     try:
         escaped = exe_path.replace("'", "''")
         out = subprocess.check_output(
             [
-                "powershell", "-NoProfile", "-NonInteractive", "-Command",
+                get_powershell_exe(), "-NoProfile", "-NonInteractive", "-Command",
                 f"(Get-Item '{escaped}').VersionInfo.ProductVersion",
             ],
             text=True, encoding="utf-8", errors="replace", timeout=6,

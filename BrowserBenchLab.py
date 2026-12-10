@@ -23,7 +23,7 @@ import webbrowser
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.0.1"
 GITHUB_URL = "https://github.com/ecfc2015/BrowserBench-Lab"
 SUPPORT_URL = "https://hamamstudios.itch.io/browserbench-lab"
 NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
@@ -86,6 +86,15 @@ def find_python_for_runner():
         p = shutil.which(exe)
         if p:
             candidates.append(p)
+    local_py_root = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "Python")
+    if os.path.isdir(local_py_root):
+        try:
+            for d in sorted(os.listdir(local_py_root), reverse=True):
+                cand = os.path.join(local_py_root, d, "python.exe")
+                if os.path.isfile(cand) and cand not in candidates:
+                    candidates.append(cand)
+        except Exception:
+            pass
     for py in candidates:
         if not py or not os.path.isfile(py):
             continue
@@ -702,6 +711,9 @@ class BrowserBenchApp:
                     t = payload.get("t")
                     if t == "m":
                         self.records.append(payload)
+                        m_err = (payload.get("m") or {}).get("error")
+                        if m_err:
+                            self._log(f"[WARN] {payload.get('k')} ({payload.get('site')} / {payload.get('mode')}): {m_err}")
                         meta_map = {b["key"]: b for b in self.detected}
                         self.summary, self.winners = summarize_records(self.records, meta_map)
                         self._render_results()
