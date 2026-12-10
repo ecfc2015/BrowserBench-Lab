@@ -28,7 +28,7 @@ Generated directly by **BrowserBench Lab's built-in 1-click HD PNG Chart Exporte
 
 ![10-Tab Simultaneous Stress Test Benchmark](docs/screenshots/02_multitab_10tab_stress_chart.png)
 
-📄 **[Read the Full 10-Tab Stress Benchmark Report →](docs/MULTITAB_10TAB_BENCHMARK.md)**
+📄 **[Read the Full 10-Tab Stress Benchmark Report →](docs/MULTITAB_10TAB_BENCHMARK.md)** · 🏆 **[Post Your Own PC's Exported Chart to the Community Multi-PC Leaderboard →](https://github.com/ecfc2015/BrowserBench-Lab/issues/1)**
 
 ### 🔍 Why Single-Tab vs 10-Tab Results Differ (Zero Contradiction — Real Architecture!)
 - **1 Single Tab (Baseline Footprint):** Chromium browsers (**Brave `393 MB`**, **Chrome `456 MB`**, **Edge `472 MB`**) start significantly leaner than installed Firefox (`~636–890 MB` on a fresh profile).
