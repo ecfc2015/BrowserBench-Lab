@@ -133,17 +133,17 @@ class BrowserBenchApp:
         self.runner_py = None
 
         self._load_config()
+        if "--lang" in sys.argv:
+            try:
+                self.lang = sys.argv[sys.argv.index("--lang") + 1]
+            except Exception:
+                pass
         self._configure_window()
         self._configure_styles()
         self._build_ui()
         self._scan_browsers()
         self._check_engine_async()
 
-        if "--lang" in sys.argv:
-            try:
-                self.lang = sys.argv[sys.argv.index("--lang") + 1]
-            except Exception:
-                pass
         if "--load-json" in sys.argv:
             try:
                 idx = sys.argv.index("--load-json")
