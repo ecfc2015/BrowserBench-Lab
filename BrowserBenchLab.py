@@ -23,7 +23,7 @@ import webbrowser
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-APP_VERSION = "1.0.1"
+APP_VERSION = "1.0.2"
 GITHUB_URL = "https://github.com/ecfc2015/BrowserBench-Lab"
 SUPPORT_URL = "https://hamamstudios.itch.io/browserbench-lab"
 NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
@@ -542,10 +542,9 @@ class BrowserBenchApp:
         self._log(f"Added custom browser: {name} ({engine}) -> {exe}")
 
     def _check_engine_async(self):
-        def _work():
-            py, ok = find_python_for_runner()
-            self.ui_queue.put(("engine", (py, ok)))
-        threading.Thread(target=_work, daemon=True).start()
+        # v1.0.2 uses built-in zero-dependency Native CDP + Native Gecko directly (no Python or Playwright needed!)
+        self.pw_ready = True
+        self.ui_queue.put(("engine", (sys.executable, True)))
 
     def _setup_playwright(self):
         if self.is_running:
@@ -575,10 +574,6 @@ class BrowserBenchApp:
         selected = [b for _k, (var, b) in self.browser_vars.items() if var.get()]
         if not selected:
             messagebox.showwarning("No Browsers", "Select at least one installed browser to benchmark.")
-            return
-        need_pw = any(b["engine"] == "chromium" for b in selected)
-        if need_pw and not self.pw_ready:
-            messagebox.showwarning("Engine Setup Required", "Click 'Setup Isolated Engine' once to install Playwright for Chromium CDP timing (or select Gecko browsers).")
             return
 
         bench_type = self.bench_type_var.get()
@@ -643,13 +638,17 @@ class BrowserBenchApp:
         with open(jpath, "w", encoding="utf-8") as f:
             json.dump(job, f)
 
-        runner_script = os.path.join(BASE_DIR, "runner", "bench_runner.py")
-        py_exe = self.runner_py or sys.executable
+        if getattr(sys, "frozen", False):
+            # Self-contained EXE mode: spawn our own binary in headless runner mode (ZERO Python required!)
+            worker_cmd = [sys.executable, "--run-job", jpath]
+        else:
+            runner_script = os.path.join(BASE_DIR, "runner", "bench_runner.py")
+            worker_cmd = [sys.executable, runner_script, jpath]
 
         def _run():
             try:
                 proc = subprocess.Popen(
-                    [py_exe, runner_script, jpath],
+                    worker_cmd,
                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                     text=True, encoding="utf-8", errors="replace", creationflags=NOWIN,
                 )
@@ -693,11 +692,8 @@ class BrowserBenchApp:
                     py, ok = payload
                     self.runner_py = py
                     self.pw_ready = ok
-                    if ok:
-                        self.lbl_engine.configure(text="● Isolated Playwright Engine: Ready (Zero Admin)", fg=C_GREEN)
-                        self.btn_setup.pack_forget()
-                    else:
-                        self.lbl_engine.configure(text="● Playwright not yet configured — click Setup below", fg=C_ORANGE)
+                    self.lbl_engine.configure(text="● Built-In Native CDP + Gecko Engine: Ready (Zero Python · Zero Admin)", fg=C_GREEN)
+                    self.btn_setup.pack_forget()
                 elif kind == "setup_done":
                     py, ok, msg = payload
                     self.btn_setup.configure(state="normal")
@@ -861,6 +857,17 @@ class BrowserBenchApp:
 
 
 def main():
+    # Headless in-binary worker mode so packaged BrowserBenchLab.exe needs ZERO external Python!
+    if "--run-job" in sys.argv:
+        idx = sys.argv.index("--run-job")
+        if idx + 1 < len(sys.argv):
+            from runner.bench_runner import emit, run_job_file
+            try:
+                raise SystemExit(run_job_file(sys.argv[idx + 1]))
+            except Exception as exc:
+                emit({"t": "fatal", "error": f"{type(exc).__name__}: {' '.join(str(exc).split())[:260]}"})
+                raise SystemExit(1)
+
     try:
         ctypes.windll.shcore.SetProcessDpiAwareness(1)
     except Exception:

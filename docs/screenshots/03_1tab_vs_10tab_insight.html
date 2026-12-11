@@ -1,0 +1,106 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 1600px; height: 900px; overflow: hidden;
+      font-family: 'Segoe UI', system-ui, sans-serif; color: #0F172A;
+      background:
+        radial-gradient(circle at 12% 14%, rgba(16,185,129,0.12), transparent 44%),
+        radial-gradient(circle at 88% 84%, rgba(37,99,235,0.10), transparent 48%),
+        linear-gradient(145deg, #F8FAFC 0%, #F1F5F9 55%, #EEF2F7 100%);
+      padding: 36px 50px; display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .top { display: flex; justify-content: space-between; align-items: center; }
+    h1 { font-size: 36px; font-weight: 900; letter-spacing: -0.6px; }
+    h1 span { color: #059669; }
+    .sub { font-size: 16px; color: #475569; margin-top: 4px; }
+    .pill { background: #ECFDF5; border: 1.5px solid #10B981; border-radius: 999px; padding: 9px 20px; font-size: 15px; font-weight: 800; color: #047857; }
+    .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; flex: 1; margin: 18px 0; }
+    .card { background: #FFFFFF; border: 1.5px solid #CBD5E1; border-radius: 20px; padding: 24px 28px; box-shadow: 0 10px 28px rgba(15,23,42,0.06); display: flex; flex-direction: column; justify-content: space-between; }
+    .card.left { border-top: 5px solid #EA580C; }
+    .card.right { border-top: 5px solid #059669; }
+    .ctag { display: inline-block; font-size: 12px; font-weight: 800; letter-spacing: 0.9px; padding: 5px 12px; border-radius: 999px; margin-bottom: 10px; }
+    .left .ctag { background: #FFF7ED; color: #C2410C; border: 1px solid #FDBA74; }
+    .right .ctag { background: #ECFDF5; color: #047857; border: 1px solid #6EE7B7; }
+    .card h2 { font-size: 25px; font-weight: 900; margin-bottom: 4px; }
+    .cdesc { font-size: 14px; color: #475569; margin-bottom: 18px; }
+    .row { margin-bottom: 15px; }
+    .rhead { display: flex; justify-content: space-between; font-size: 16px; font-weight: 700; margin-bottom: 6px; }
+    .rhead small { color: #64748B; font-weight: 600; }
+    .track { height: 18px; background: #E2E8F0; border-radius: 9px; overflow: hidden; }
+    .fill { height: 100%; border-radius: 9px; }
+    .winner-box { background: #F8FAFC; border: 1.5px solid #CBD5E1; border-radius: 14px; padding: 14px 18px; font-size: 14.5px; color: #334155; line-height: 1.45; }
+    .winner-box b { color: #0F172A; }
+    .foot { display: flex; justify-content: space-between; align-items: center; padding-top: 12px; border-top: 1px solid #CBD5E1; font-size: 14px; color: #475569; }
+    .foot b { color: #0F172A; }
+    </style></head><body>
+      <div class="top">
+        <div>
+          <h1>1 Tab vs 10 Tabs on Windows 11 — <span>Why Rankings Flip!</span></h1>
+          <div class="sub">Real isolated clean-profile benchmarks via BrowserBench Lab v1.0.1 · Zero extensions · Zero admin rights · Installed stable binaries</div>
+        </div>
+        <div class="pill">github.com/ecfc2015/BrowserBench-Lab</div>
+      </div>
+
+      <div class="cols">
+        <div class="card left">
+          <div>
+            <span class="ctag">WORKLOAD A · 1 SINGLE TAB (BASELINE)</span>
+            <h2>Brave Wins Light Browsing RAM</h2>
+            <div class="cdesc">Chromium starts much leaner on a fresh single-tab session (Working Set RAM, lower is better)</div>
+
+            <div class="row">
+              <div class="rhead"><span>Brave Browser <small>v159 · Private 256.6 MB</small></span><span style="color:#EA580C">392.5 MB 🏆</span></div>
+              <div class="track"><div class="fill" style="width:49.0%; background:#EA580C"></div></div>
+            </div>
+            <div class="row">
+              <div class="rhead"><span>Google Chrome <small>v158 · Fastest Warm 703 ms</small></span><span>455.9 MB</span></div>
+              <div class="track"><div class="fill" style="width:57.0%; background:#10B981"></div></div>
+            </div>
+            <div class="row">
+              <div class="rhead"><span>Microsoft Edge <small>v158 · Fastest Cold 1,097 ms</small></span><span>472.1 MB</span></div>
+              <div class="track"><div class="fill" style="width:59.0%; background:#0284C7"></div></div>
+            </div>
+            <div class="row">
+              <div class="rhead"><span>Firefox (Installed) <small>v162 · Fresh Gecko profile</small></span><span>636–800 MB</span></div>
+              <div class="track"><div class="fill" style="width:88.0%; background:#D97706"></div></div>
+            </div>
+          </div>
+          <div class="winner-box">
+            <b>Why?</b> Chromium's baseline single-tab process footprint is smaller out of the gate — <b>Brave</b> takes lowest RAM, <b>Edge</b> takes fastest Cold Load, and <b>Chrome</b> takes fastest Warm Reload.
+          </div>
+        </div>
+
+        <div class="card right">
+          <div>
+            <span class="ctag">WORKLOAD B · 10 SIMULTANEOUS LIVE TABS</span>
+            <h2>Installed Firefox Scales Better at 10 Tabs</h2>
+            <div class="cdesc">Chromium adds ~145 MB/tab under site isolation; Firefox adds ~75 MB/tab (Working Set RAM, lower is better)</div>
+
+            <div class="row">
+              <div class="rhead"><span>Firefox (Installed) <small>v153/162 · Private ~917–956 MB</small></span><span style="color:#D97706">1,469–1,478 MB 🏆</span></div>
+              <div class="track"><div class="fill" style="width:77.5%; background:#D97706"></div></div>
+            </div>
+            <div class="row">
+              <div class="rhead"><span>Microsoft Edge <small>v158 · Fastest 10-Tab Load 10.92s 🏆</small></span><span>1,747.7 MB</span></div>
+              <div class="track"><div class="fill" style="width:92.0%; background:#0284C7"></div></div>
+            </div>
+            <div class="row">
+              <div class="rhead"><span>Brave Browser <small>v159 · Lowest Chromium Private 1,148.6 MB</small></span><span>1,793.3 MB</span></div>
+              <div class="track"><div class="fill" style="width:94.4%; background:#EA580C"></div></div>
+            </div>
+            <div class="row">
+              <div class="rhead"><span>Google Chrome <small>v159 · Lowest Chromium CPU 7.8%</small></span><span>1,812.2 MB</span></div>
+              <div class="track"><div class="fill" style="width:95.4%; background:#10B981"></div></div>
+            </div>
+          </div>
+          <div class="winner-box">
+            <b>Takeaway:</b> No single browser wins every workload! <b>Brave/Chrome/Edge</b> excel on light single-tab footprint &amp; page speed; <b>Firefox</b> scales more gently on RAM as tab count climbs.
+          </div>
+        </div>
+      </div>
+
+      <div class="foot">
+        <div><b>100% Reproducible &amp; Transparent:</b> Fresh isolated temporary profiles per run · Zero personal profile access</div>
+        <div><b>Free MIT Open Source:</b> github.com/ecfc2015/BrowserBench-Lab · hamamstudios.itch.io/browserbench-lab</div>
+      </div>
+    </body></html>

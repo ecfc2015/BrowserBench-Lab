@@ -20,6 +20,11 @@ import tempfile
 import time
 from urllib.parse import urlsplit
 
+try:
+    from runner.native_cdp import SimpleCDPClient, find_free_port, wait_for_cdp
+except Exception:
+    from native_cdp import SimpleCDPClient, find_free_port, wait_for_cdp
+
 NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
 
 
@@ -37,17 +42,17 @@ BLOCK_MARKERS = (
     "captcha", "unusual traffic", "access denied", "are you human",
     "verify you are", "security check", "slide to verify", "robot or human",
 )
-JS_METRICS = r"""() => {
+JS_METRICS_IIFE = r"""(() => {
   const nav = performance.getEntriesByType('navigation')[0] || {};
   const paint = performance.getEntriesByType('paint').find(x => x.name === 'first-contentful-paint');
   return {
     ttfb: nav.responseStart || null,
-    load: nav.loadEventEnd || null,
+    load: nav.loadEventEnd || nav.loadEventStart || nav.domComplete || null,
     fcp: paint ? paint.startTime : null,
-    title: document.title,
+    title: document.title || '',
     text: document.body ? document.body.innerText.slice(0, 1200) : ''
   };
-}"""
+})()"""
 
 
 def emit(payload):
@@ -170,63 +175,112 @@ def calc_cpu_pct(before, after, elapsed_s):
         return None
 
 
-def measure_playwright_page(context, url):
+def _launch_chromium_cdp(exe, profile_dir):
+    port = find_free_port()
+    cmd = [
+        exe,
+        "--headless=new",
+        f"--remote-debugging-port={port}",
+        "--remote-allow-origins=*",
+        f"--user-data-dir={profile_dir}",
+        "--disable-extensions",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--disable-background-networking",
+        "--metrics-recording-only",
+        "about:blank",
+    ]
+    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NOWIN)
+    ver, targets = wait_for_cdp(port, proc=proc, timeout=20.0)
+    return proc, port, ver, targets
+
+
+def _navigate_cdp_page(cdp, session_id, url, wait_event="Page.loadEventFired", settle_s=0.9):
     if not validate_https_url(url):
         return {"error": "Invalid HTTPS URL"}
-    page = context.new_page()
-    stats = {"requests": 0, "bytes": 0, "failed_requests": 0}
-    page.on("request", lambda _r: stats.__setitem__("requests", stats["requests"] + 1))
-    page.on("requestfailed", lambda _r: stats.__setitem__("failed_requests", stats["failed_requests"] + 1))
+    stats = {"requests": 0, "bytes": 0, "failed_requests": 0, "status": 0}
+    main_frame = {"id": None}
 
-    def on_finished(req):
-        try:
-            sz = req.sizes()
-            stats["bytes"] += int(sz.get("responseBodySize") or 0) + int(sz.get("responseHeadersSize") or 0)
-        except Exception:
-            pass
+    def on_ev(ev):
+        if session_id and ev.get("sessionId") != session_id:
+            return
+        m = ev.get("method")
+        p = ev.get("params") or {}
+        if m == "Network.requestWillBeSent":
+            stats["requests"] += 1
+        elif m == "Network.loadingFailed":
+            stats["failed_requests"] += 1
+        elif m == "Network.loadingFinished":
+            stats["bytes"] += int(p.get("encodedDataLength") or 0)
+        elif m == "Network.responseReceived":
+            if p.get("type") == "Document" and (not main_frame["id"] or p.get("frameId") == main_frame["id"]):
+                st = int((p.get("response") or {}).get("status") or 0)
+                if st:
+                    stats["status"] = st
 
-    page.on("requestfinished", on_finished)
-    try:
-        resp = page.goto(url, wait_until="load", timeout=45000)
-        page.wait_for_timeout(900)
-        metrics = page.evaluate(JS_METRICS)
-        status = int(resp.status) if resp else 0
-        body_txt = ((metrics.get("title") or "") + " " + (metrics.get("text") or "")).lower()
-        blocked = status >= 400 or any(mk in body_txt for mk in BLOCK_MARKERS)
-        metrics.pop("title", None)
-        metrics.pop("text", None)
-        metrics.update(stats)
-        metrics["status"] = status
-        metrics["blocked"] = blocked
-        for k in ("ttfb", "fcp", "load"):
-            metrics[k] = _safe_metric(metrics.get(k))
-        return metrics
-    except Exception as exc:
-        return {"error": " ".join(str(exc).split())[:180]}
-    finally:
-        try:
-            page.close()
-        except Exception:
-            pass
+    cdp.events.clear()
+    nav_res = cdp.send("Page.navigate", {"url": url}, timeout=20.0, session_id=session_id)
+    main_frame["id"] = nav_res.get("frameId")
+    if nav_res.get("errorText"):
+        return {"error": str(nav_res["errorText"])[:180]}
+    cdp.wait_for_event(wait_event, timeout=45.0, session_id=session_id, on_event=on_ev)
+    if settle_s > 0:
+        time.sleep(settle_s)
+    eval_res = cdp.send(
+        "Runtime.evaluate",
+        {"expression": JS_METRICS_IIFE, "returnByValue": True},
+        timeout=15.0,
+        session_id=session_id,
+    )
+    metrics = ((eval_res.get("result") or {}).get("value")) or {}
+    if not isinstance(metrics, dict):
+        metrics = {}
+    status = int(stats["status"] or 0)
+    body_txt = ((metrics.get("title") or "") + " " + (metrics.get("text") or "")).lower()
+    blocked = status >= 400 or any(mk in body_txt for mk in BLOCK_MARKERS)
+    metrics.pop("title", None)
+    metrics.pop("text", None)
+    metrics["requests"] = stats["requests"]
+    metrics["bytes"] = stats["bytes"]
+    metrics["failed_requests"] = stats["failed_requests"]
+    metrics["status"] = status
+    metrics["blocked"] = blocked
+    for k in ("ttfb", "fcp", "load"):
+        metrics[k] = _safe_metric(metrics.get(k))
+    return metrics
 
 
-def measure_chromium_standard(playwright, browser_info, url, mode):
+def measure_chromium_standard(_unused, browser_info, url, mode):
+    """Measure Chromium browser using 100% zero-dependency native CDP over localhost WebSocket."""
     profile_dir = tempfile.mkdtemp(prefix="bblab_case_")
-    context = None
+    proc = None
+    cdp = None
     try:
-        context = playwright.chromium.launch_persistent_context(
-            profile_dir,
-            executable_path=browser_info["exe"],
-            headless=True,
-            args=["--disable-extensions", "--no-first-run", "--no-default-browser-check"],
-        )
+        exe = browser_info["exe"]
+        exe_name = os.path.basename(exe)
+        proc, _port, ver, _targets = _launch_chromium_cdp(exe, profile_dir)
+        cdp = SimpleCDPClient(ver["webSocketDebuggerUrl"], timeout=25.0)
+        created = cdp.send("Target.createTarget", {"url": "about:blank"}, timeout=15.0)
+        tid = created["targetId"]
+        attached = cdp.send("Target.attachToTarget", {"targetId": tid, "flatten": True}, timeout=15.0)
+        sid = attached["sessionId"]
+        cdp.send("Page.enable", session_id=sid)
+        cdp.send("Runtime.enable", session_id=sid)
+        cdp.send("Network.enable", session_id=sid)
+
         if mode == "warm":
-            measure_playwright_page(context, url)
+            _navigate_cdp_page(cdp, sid, url, wait_event="Page.loadEventFired", settle_s=0.45)
+            cdp.events.clear()
+            cdp.send("Page.navigate", {"url": "about:blank"}, timeout=10.0, session_id=sid)
+            try:
+                cdp.wait_for_event("Page.loadEventFired", timeout=5.0, session_id=sid)
+            except Exception:
+                pass
             time.sleep(0.25)
-        exe_name = os.path.basename(browser_info["exe"])
+
         before = _process_tree_stats(profile_dir, exe_name)
         t0 = time.perf_counter()
-        metrics = measure_playwright_page(context, url)
+        metrics = _navigate_cdp_page(cdp, sid, url, wait_event="Page.loadEventFired", settle_s=0.9)
         elapsed = max(0.001, time.perf_counter() - t0)
         after = _process_tree_stats(profile_dir, exe_name)
         if before and after:
@@ -238,38 +292,48 @@ def measure_chromium_standard(playwright, browser_info, url, mode):
     except Exception as exc:
         return {"error": " ".join(str(exc).split())[:180]}
     finally:
-        if context is not None:
+        if cdp is not None:
             try:
-                context.close()
+                cdp.send("Browser.close", timeout=3.0)
             except Exception:
                 pass
+            cdp.close()
+        if proc is not None:
+            try:
+                proc.terminate()
+                proc.wait(timeout=3)
+            except Exception:
+                pass
+        _kill_profile_tree(profile_dir)
         time.sleep(0.25)
         shutil.rmtree(profile_dir, ignore_errors=True)
 
 
-def measure_chromium_stress(playwright, browser_info, urls):
-    """Open N tabs simultaneously in one fresh isolated profile and measure settled RAM/CPU."""
+def measure_chromium_stress(_unused, browser_info, urls):
+    """Open N tabs simultaneously via native CDP inside one fresh isolated profile and measure RAM/CPU."""
     profile_dir = tempfile.mkdtemp(prefix="bblab_stress_")
-    context = None
+    proc = None
+    cdp = None
     try:
-        context = playwright.chromium.launch_persistent_context(
-            profile_dir,
-            executable_path=browser_info["exe"],
-            headless=True,
-            args=["--disable-extensions", "--no-first-run", "--no-default-browser-check"],
-        )
-        exe_name = os.path.basename(browser_info["exe"])
+        exe = browser_info["exe"]
+        exe_name = os.path.basename(exe)
+        proc, _port, ver, _targets = _launch_chromium_cdp(exe, profile_dir)
+        cdp = SimpleCDPClient(ver["webSocketDebuggerUrl"], timeout=25.0)
         before = _process_tree_stats(profile_dir, exe_name)
         t0 = time.perf_counter()
         opened = 0
-        pages = []
         for u in urls:
             if not validate_https_url(u):
                 continue
-            pg = context.new_page()
-            pages.append(pg)
             try:
-                pg.goto(u, wait_until="domcontentloaded", timeout=25000)
+                created = cdp.send("Target.createTarget", {"url": "about:blank"}, timeout=12.0)
+                tid = created["targetId"]
+                attached = cdp.send("Target.attachToTarget", {"targetId": tid, "flatten": True}, timeout=12.0)
+                sid = attached["sessionId"]
+                cdp.send("Page.enable", session_id=sid)
+                cdp.events.clear()
+                cdp.send("Page.navigate", {"url": u}, timeout=15.0, session_id=sid)
+                cdp.wait_for_event("Page.domContentEventFired", timeout=25.0, session_id=sid)
                 opened += 1
             except Exception:
                 pass
@@ -290,11 +354,19 @@ def measure_chromium_stress(playwright, browser_info, urls):
     except Exception as exc:
         return {"error": " ".join(str(exc).split())[:180]}
     finally:
-        if context is not None:
+        if cdp is not None:
             try:
-                context.close()
+                cdp.send("Browser.close", timeout=3.0)
             except Exception:
                 pass
+            cdp.close()
+        if proc is not None:
+            try:
+                proc.terminate()
+                proc.wait(timeout=3)
+            except Exception:
+                pass
+        _kill_profile_tree(profile_dir)
         time.sleep(0.3)
         shutil.rmtree(profile_dir, ignore_errors=True)
 
@@ -374,83 +446,66 @@ def run_job(job):
     modes = [m for m in (job.get("modes") or ["cold", "warm"]) if m in ("cold", "warm")]
     stop_file = job.get("stop_file") or ""
 
-    need_pw = any(b.get("engine") == "chromium" for b in selected)
-    pw_ctx = None
-    playwright = None
-    if need_pw:
-        from playwright.sync_api import sync_playwright
-        pw_ctx = sync_playwright()
-        playwright = pw_ctx.__enter__()
+    if bench_type == "stress":
+        total = len(selected) * reps
+    else:
+        total = len(selected) * len(sites) * reps * len(modes)
 
-    try:
-        if bench_type == "stress":
-            total = len(selected) * reps
-        else:
-            total = len(selected) * len(sites) * reps * len(modes)
+    done = 0
+    stopped = False
 
-        done = 0
-        stopped = False
+    for b in selected:
+        for rep in range(reps):
+            if stop_file and os.path.exists(stop_file):
+                stopped = True
+                break
 
-        for b in selected:
-            for rep in range(reps):
-                if stop_file and os.path.exists(stop_file):
-                    stopped = True
-                    break
-
-                if bench_type == "stress":
-                    if b.get("engine") == "gecko_native":
-                        m = measure_gecko_native(b, stress_urls, mode="cold")
-                    else:
-                        m = measure_chromium_stress(playwright, b, stress_urls)
-                    emit({"t": "m", "k": b["key"], "site": f"{len(stress_urls)}-Tab Stress", "mode": "stress", "m": m})
-                    done += 1
-                    emit({"t": "p", "done": done, "total": total, "txt": f"{b['name']} | {len(stress_urls)} Tabs | {rep+1}/{reps}"})
-                    time.sleep(0.5)
+            if bench_type == "stress":
+                if b.get("engine") == "gecko_native":
+                    m = measure_gecko_native(b, stress_urls, mode="cold")
                 else:
-                    for site_name, url in sites:
-                        for mode in modes:
-                            if stop_file and os.path.exists(stop_file):
-                                stopped = True
-                                break
-                            if b.get("engine") == "gecko_native":
-                                m = measure_gecko_native(b, [url], mode=mode)
-                            else:
-                                m = measure_chromium_standard(playwright, b, url, mode)
-                            emit({"t": "m", "k": b["key"], "site": site_name, "mode": mode, "m": m})
-                            done += 1
-                            emit({"t": "p", "done": done, "total": total, "txt": f"{b['name']} | {site_name} | {mode.title()} | {rep+1}/{reps}"})
-                            time.sleep(0.45)
-                        if stopped:
+                    m = measure_chromium_stress(None, b, stress_urls)
+                emit({"t": "m", "k": b["key"], "site": f"{len(stress_urls)}-Tab Stress", "mode": "stress", "m": m})
+                done += 1
+                emit({"t": "p", "done": done, "total": total, "txt": f"{b['name']} | {len(stress_urls)} Tabs | {rep+1}/{reps}"})
+                time.sleep(0.5)
+            else:
+                for site_name, url in sites:
+                    for mode in modes:
+                        if stop_file and os.path.exists(stop_file):
+                            stopped = True
                             break
-                if stopped:
-                    break
+                        if b.get("engine") == "gecko_native":
+                            m = measure_gecko_native(b, [url], mode=mode)
+                        else:
+                            m = measure_chromium_standard(None, b, url, mode)
+                        emit({"t": "m", "k": b["key"], "site": site_name, "mode": mode, "m": m})
+                        done += 1
+                        emit({"t": "p", "done": done, "total": total, "txt": f"{b['name']} | {site_name} | {mode.title()} | {rep+1}/{reps}"})
+                        time.sleep(0.45)
+                    if stopped:
+                        break
             if stopped:
                 break
-        emit({"t": "done", "stopped": stopped})
-    finally:
-        if pw_ctx is not None:
-            try:
-                pw_ctx.__exit__(None, None, None)
-            except Exception:
-                pass
+        if stopped:
+            break
+    emit({"t": "done", "stopped": stopped})
+
+
+def run_job_file(job_path):
+    with open(job_path, "r", encoding="utf-8") as f:
+        job = json.load(f)
+    if job.get("mode") == "detect":
+        emit({"t": "detect", "have_pw": True, "engine": "native_cdp"})
+        return 0
+    run_job(job)
+    return 0
 
 
 def main():
     if len(sys.argv) != 2:
         raise SystemExit("Usage: bench_runner.py JOB.json")
-    with open(sys.argv[1], "r", encoding="utf-8") as f:
-        job = json.load(f)
-    if job.get("mode") == "detect":
-        have_pw = False
-        try:
-            import playwright  # noqa: F401
-            have_pw = True
-        except Exception:
-            have_pw = False
-        emit({"t": "detect", "have_pw": have_pw})
-        return 0
-    run_job(job)
-    return 0
+    return run_job_file(sys.argv[1])
 
 
 if __name__ == "__main__":

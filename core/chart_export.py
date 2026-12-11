@@ -109,7 +109,7 @@ def export_csv(summary, out_path):
 
 def export_json(summary, winners, records, bench_meta, out_path):
     payload = {
-        "tool": "BrowserBench Lab v1.0.1",
+        "tool": "BrowserBench Lab v1.0.2",
         "timestamp": datetime.datetime.now().isoformat(),
         "os": platform.platform(),
         "meta": bench_meta,

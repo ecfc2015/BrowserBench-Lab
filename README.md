@@ -2,7 +2,8 @@
 
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6?logo=windows)](https://github.com/ecfc2015/BrowserBench-Lab/releases)
 [![Admin Rights](https://img.shields.io/badge/Admin%20Rights-Zero%20Required-10B981)](#security--privacy-first-by-design)
-[![Browsers](https://img.shields.io/badge/Browsers-13%2B%20Auto--Detected%20%2B%20Custom%20.exe-38BDF8)](#supported-browsers)
+[![Browsers](https://img.shields.io/badge/Browsers-14%2B%20Auto--Detected%20%2B%20Custom%20.exe-38BDF8)](#supported-browsers)
+[![Dependencies](https://img.shields.io/badge/Dependencies-Zero%20Python%20%7C%20Zero%20Playwright-059669)](#download--quick-start)
 [![Support](https://img.shields.io/badge/Support%20Indie%20Dev-itch.io%20(PWYW)-EC4899?logo=itchdotio)](https://hamamstudios.itch.io/browserbench-lab)
 [![License: MIT](https://img.shields.io/badge/License-MIT-F59E0B)](LICENSE)
 
@@ -28,7 +29,7 @@ Generated directly by **BrowserBench Lab's built-in 1-click HD PNG Chart Exporte
 
 ![10-Tab Simultaneous Stress Test Benchmark](docs/screenshots/02_multitab_10tab_stress_chart.png)
 
-📄 **[Read the Full 10-Tab Stress Benchmark Report →](docs/MULTITAB_10TAB_BENCHMARK.md)** · 🏆 **[Post Your Own PC's Exported Chart to the Community Multi-PC Leaderboard →](https://github.com/ecfc2015/BrowserBench-Lab/issues/1)**
+📄 **[10-Tab Stress Report](docs/MULTITAB_10TAB_BENCHMARK.md)** · 🏆 **[Community Multi-PC Leaderboard](docs/COMMUNITY_LEADERBOARD.md)** · ➕ **[Submit Your PC's Chart (Issue #1)](https://github.com/ecfc2015/BrowserBench-Lab/issues/1)**
 
 ### 🔍 Why Single-Tab vs 10-Tab Results Differ (Zero Contradiction — Real Architecture!)
 - **1 Single Tab (Baseline Footprint):** Chromium browsers (**Brave `393 MB`**, **Chrome `456 MB`**, **Edge `472 MB`**) start significantly leaner than installed Firefox (`~636–890 MB` on a fresh profile).
@@ -39,9 +40,9 @@ Generated directly by **BrowserBench Lab's built-in 1-click HD PNG Chart Exporte
 
 ## ✨ Key Features
 
-- **🛡️ Zero Admin Privileges Required:** Launches cleanly in standard user mode — never asks for UAC, never modifies Windows Registry, never deletes system files, and **never opens your personal browser profiles, logins, cookies, or extensions**.
-- **🌐 13 Browsers Auto-Detected + Custom `.exe` Picker:**
-  - **Chromium CDP Engine:** Google Chrome, Microsoft Edge, Brave Browser, **Brave Origin**, **Vivaldi**, **Helium Browser**, Opera, Opera GX, Thorium.
+- **🛡️ Zero Admin Privileges · Zero Python Required (v1.0.2 Native CDP!):** Launches cleanly in standard user mode with a built-in, zero-dependency **Native Chrome DevTools Protocol (CDP)** + **Native Gecko** engine — never asks for UAC, never requires Python or Playwright setup, never modifies Windows Registry, and **never opens your personal browser profiles, logins, cookies, or extensions**.
+- **🌐 14 Browsers Auto-Detected + Custom `.exe` Picker:**
+  - **Built-In Native CDP Engine:** Google Chrome, Microsoft Edge, Brave Browser, **Brave Origin**, **Vivaldi**, **Helium Browser**, **Mise Browser**, Opera, Opera GX, Thorium.
   - **Native Gecko Engine:** **Installed Stable Firefox**, **Zen Browser**, **LibreWolf**, **Floorp** (runs isolated `--no-remote -profile <tmp>` sessions and measures full Win32 process-tree memory & CPU!).
   - **`+ Add Custom .exe`:** Benchmark Arc, Waterfox, Ungoogled Chromium, Nightly/Canary channels, or any local browser build in 1 click.
 - **⚡ Two Scientific Benchmark Modes:**
@@ -57,17 +58,17 @@ Generated directly by **BrowserBench Lab's built-in 1-click HD PNG Chart Exporte
 
 ## 📥 Download & Quick Start
 
-### Option 1: Portable Windows x64 ZIP (Zero Admin Required!)
-- Download **`BrowserBenchLab_v1.0.1_Windows_x64.zip`** (+ `SHA256SUMS.txt`) from [**GitHub Releases**](https://github.com/ecfc2015/BrowserBench-Lab/releases/latest) or [**itch.io (Pay What You Want)**](https://hamamstudios.itch.io/browserbench-lab).
-- Extract and double-click `BrowserBenchLab\BrowserBenchLab.exe`.
+### Option 1: Portable Windows x64 ZIP (Zero Admin · Zero Python · Works in 1 Click!)
+- Download **`BrowserBenchLab_v1.0.2_Windows_x64.zip`** (+ `SHA256SUMS.txt`) from [**GitHub Releases**](https://github.com/ecfc2015/BrowserBench-Lab/releases/latest) or [**itch.io (Pay What You Want)**](https://hamamstudios.itch.io/browserbench-lab).
+- Extract and double-click `BrowserBenchLab\BrowserBenchLab.exe` — click **Start Benchmark** immediately (no Python, no Playwright, no pip downloads!).
 
-### Option 2: Run Directly from Python Source
+### Option 2: Run Directly from Python Source (Zero External Dependencies!)
 ```bash
 git clone https://github.com/ecfc2015/BrowserBench-Lab.git
 cd BrowserBench-Lab
 python BrowserBenchLab.py
 ```
-Requires **Windows 10/11** and **Python 3.10+** (core GUI uses Python stdlib only; click **Setup Isolated Engine** once inside the app to auto-configure Playwright in `%APPDATA%\BrowserBenchLab\venv` for Chromium CDP timing).
+Requires **Windows 10/11** and **Python 3.10+ stdlib only** — zero `pip install` packages required!
 
 ---
 

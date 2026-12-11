@@ -118,6 +118,17 @@ KNOWN_BROWSERS = (
         ),
     },
     {
+        "key": "mise",
+        "name": "Mise Browser",
+        "engine": "chromium",
+        "color": "#0EA5E9",
+        "paths": (
+            os.path.join(LOCAL, r"Programs\mise-browser\Mise Browser.exe"),
+            os.path.join(LOCAL, r"Programs\Mise Browser\Mise Browser.exe"),
+            os.path.join(PF, r"Mise Browser\Mise Browser.exe"),
+        ),
+    },
+    {
         "key": "firefox_stable",
         "name": "Firefox (Installed)",
         "engine": "gecko_native",
