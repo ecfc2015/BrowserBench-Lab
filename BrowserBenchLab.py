@@ -139,6 +139,11 @@ class BrowserBenchApp:
         self._scan_browsers()
         self._check_engine_async()
 
+        if "--lang" in sys.argv:
+            try:
+                self.lang = sys.argv[sys.argv.index("--lang") + 1]
+            except Exception:
+                pass
         if "--load-json" in sys.argv:
             try:
                 idx = sys.argv.index("--load-json")
@@ -692,7 +697,7 @@ class BrowserBenchApp:
                     py, ok = payload
                     self.runner_py = py
                     self.pw_ready = ok
-                    self.lbl_engine.configure(text="● Built-In Native CDP + Gecko Engine: Ready (Zero Python · Zero Admin)", fg=C_GREEN)
+                    self.lbl_engine.configure(text="● Native CDP + Gecko: Ready (Zero Python)", fg=C_GREEN)
                     self.btn_setup.pack_forget()
                 elif kind == "setup_done":
                     py, ok, msg = payload
